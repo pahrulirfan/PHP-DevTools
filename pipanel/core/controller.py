@@ -504,6 +504,11 @@ class Controller:
         """Windows and macOS: download or brew-install the web server and PHP as the user, then the one step that
         needs an administrator (DNS for *.test, and on macOS trusting the certificate authority)."""
         steps: list[tuple[str, Result]] = []
+        if self.platform == plat.WINDOWS:
+            from .php_win import missing_vc_runtime, vc_runtime_message
+            missing = missing_vc_runtime()
+            if missing:   # nothing downloaded yet: PHP could not start and the user would only see services failing
+                return [("Visual C++ runtime", Result(1, "", vc_runtime_message(missing)))]
         self.paths.ensure()
         what = "Nginx and mkcert" + (" (Homebrew)" if self.platform == plat.MACOS else " (download)")
         r = self.stack.install_base(self.fetch)

@@ -168,6 +168,10 @@ class DesktopDoctor:
 
     def run_all(self) -> list[Check]:
         c, out = self.ctl, []
+        if c.platform == "windows":
+            from .php_win import missing_vc_runtime, vc_runtime_message
+            if (missing := missing_vc_runtime()):
+                out.append(Check("vcruntime", "The Visual C++ runtime is missing", FAIL, vc_runtime_message(missing)))
         out.append(Check("stack", "Nginx is installed", OK) if c.stack.ready() else
                    Check("stack", "Nginx is not installed", FAIL, "Run the first-time setup.", fix="setup"))
         out.append(Check("php", f"PHP {', '.join(c.php.installed())} installed", OK) if c.php.installed() else

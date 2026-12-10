@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 from typing import Callable
@@ -26,6 +27,21 @@ WORKERS = 4
 DEFAULT_EXTENSIONS = ("curl", "fileinfo", "mbstring", "openssl", "pdo_mysql", "pdo_sqlite", "sqlite3", "mysqli",
                       "zip", "intl", "gd", "exif", "sodium", "bcmath", "opcache")
 ZEND = ("opcache", "xdebug")   # loaded with zend_extension=
+# PHP, MySQL and MariaDB are built with Visual C++ and do not start without its runtime, which a new Windows lacks
+VC_RUNTIME = ("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+
+
+def missing_vc_runtime(system32: Path | None = None) -> list[str]:
+    """The Visual C++ runtime files that are not installed (none when it is all there)."""
+    d = system32 or Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    return [f for f in VC_RUNTIME if not (d / f).exists()]
+
+
+def vc_runtime_message(missing: list[str]) -> str:
+    return (f"The Visual C++ runtime is not installed ({', '.join(missing)} not found), and PHP and the database "
+            f"need it to start. Install \"Microsoft Visual C++ Redistributable (x64)\" from {VC_REDIST_URL}, "
+            "then run the setup again.")
 
 
 def base_port(v: str) -> int:

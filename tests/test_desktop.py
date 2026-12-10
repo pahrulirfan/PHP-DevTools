@@ -320,6 +320,7 @@ End time: 20261018183001
 # ---------- first-time setup with a chosen PHP version and database ----------
 def test_windows_setup_stops_with_a_clear_message_when_the_chosen_php_is_not_offered(win_ctl, monkeypatch):
     ctl = win_ctl
+    monkeypatch.setattr("pipanel.core.php_win.missing_vc_runtime", lambda *a: [])
     ctl.fetch = lambda u: json.dumps({"8.4": {}}).encode()   # the release list has no 8.5
     monkeypatch.setattr(ctl.stack, "install_base", lambda fetch: Result(0))
     monkeypatch.setattr(ctl, "install_database", lambda: pytest.fail("PHP failed, so no database"))
@@ -337,3 +338,32 @@ def test_windows_setup_switches_to_the_chosen_database(win_ctl, monkeypatch):
     ctl.setup(database="mariadb")
     assert ctl.cfg.db_engine == "mariadb" and seen and seen[0].endswith("mariadbd.exe")
 
+
+# ---------- Windows: the Visual C++ runtime ----------
+def test_missing_vc_runtime_lists_the_absent_files(tmp_path):
+    from pipanel.core.php_win import VC_RUNTIME, missing_vc_runtime
+    assert missing_vc_runtime(tmp_path) == list(VC_RUNTIME)
+    for f in VC_RUNTIME[:2]:
+        (tmp_path / f).write_text("")
+    assert missing_vc_runtime(tmp_path) == [VC_RUNTIME[2]]
+    (tmp_path / VC_RUNTIME[2]).write_text("")
+    assert missing_vc_runtime(tmp_path) == []
+
+
+def test_windows_setup_asks_for_the_vc_runtime_before_downloading_anything(win_ctl, monkeypatch):
+    ctl = win_ctl
+    monkeypatch.setattr("pipanel.core.php_win.missing_vc_runtime", lambda *a: ["vcruntime140.dll"])
+    ctl.fetch = lambda u: pytest.fail("nothing should be downloaded yet")
+    steps = ctl.setup("8.4", "mariadb")
+    assert [n for n, _ in steps] == ["Visual C++ runtime"] and not steps[0][1].ok
+    assert "vc_redist.x64.exe" in steps[0][1].err and "vcruntime140.dll" in steps[0][1].err
+
+
+def test_windows_doctor_reports_the_missing_vc_runtime(win_ctl, monkeypatch):
+    from pipanel.core.doctor import DesktopDoctor, FAIL
+    monkeypatch.setattr("pipanel.core.php_win.missing_vc_runtime", lambda *a: ["msvcp140.dll"])
+    checks = DesktopDoctor(win_ctl).run_all()
+    vc = next(c for c in checks if c.id == "vcruntime")
+    assert vc.status == FAIL and "msvcp140.dll" in vc.detail
+    monkeypatch.setattr("pipanel.core.php_win.missing_vc_runtime", lambda *a: [])
+    assert not any(c.id == "vcruntime" for c in DesktopDoctor(win_ctl).run_all())
