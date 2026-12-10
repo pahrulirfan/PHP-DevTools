@@ -162,3 +162,16 @@ def test_set_root_password_also_removes_extra_roots(maria, runner):
     sqls = [i for i in runner.inputs if i]
     assert any("DROP USER 'root'@'127.0.0.1'" in q for q in sqls)
     assert "ALTER USER 'root'@'localhost'" in sqls[-1]       # the drop happens before the password change
+
+
+def test_a_long_machine_name_is_accepted_as_a_host():
+    from pipanel.core.mysql import host_str
+    name = "sat12-bq155-112f0eb7-089b-4f7c-8c98-8208af310474-f26aa5f68299.local"   # a macOS CI runner, 67 characters
+    assert len(name) > 60 and host_str(name) == f"'{name}'"
+
+
+@pytest.mark.parametrize("bad", ["a b", "x'; DROP USER 'root'@'localhost", "", "a" * 256, "host\n"])
+def test_a_host_that_is_not_a_plain_name_is_still_refused(bad):
+    from pipanel.core.mysql import host_str
+    with pytest.raises(MySQLError):
+        host_str(bad)

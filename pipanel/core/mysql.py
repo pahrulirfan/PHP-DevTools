@@ -16,7 +16,7 @@ from .runner import Result, Runner
 
 _IDENT = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 _DB_NAME = re.compile(r"^[A-Za-z0-9_$-]{1,64}$")   # database names may contain '-' (quoted with backticks)
-_HOST = re.compile(r"^(localhost|%|[A-Za-z0-9_.:-]{1,60})$")
+_HOST = re.compile(r"^(localhost|%|[A-Za-z0-9_.:-]{1,255})$")
 SYSTEM_DBS = {"information_schema", "mysql", "performance_schema", "sys"}
 
 
