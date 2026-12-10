@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
-                               QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QMessageBox,
+                               QProgressBar, QPushButton, QStackedWidget, QTextEdit, QVBoxLayout, QWidget)
 
 from ..core.controller import Controller
+from ..core.mysql import ENGINES
+from ..core.php import SUPPORTED
 from . import theme
 from .icons import icon, logo_icon
 from .pages.laravel import LaravelPage
@@ -280,12 +282,53 @@ class MainWindow(QWidget):
     def update_banner(self) -> None:
         self.banner.setVisible(self.ctl.needs_setup())
 
+    def ask_setup_choices(self) -> dict | None:
+        """What the first-time setup installs: the PHP version (also the default) and a database; None when
+        cancelled."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("First-time setup")
+        lay = QVBoxLayout(dlg)
+        lay.setSpacing(8)
+        lay.addWidget(label("PHP version", name="cardTitle"))
+        php = QComboBox()
+        for v in SUPPORTED:
+            php.addItem(f"PHP {v}" + ("  (end of life)" if v == "8.1" else ""), v)
+        php.setCurrentIndex(max(0, php.findData(self.ctl.cfg.default_php)))
+        lay.addWidget(php)
+        lay.addWidget(label("It becomes the default. Other versions can be installed later from the PHP page, and "
+                            "each site can use its own.", "muted", wrap=True))
+        lay.addWidget(label("Database", name="cardTitle"))
+        db = QComboBox()
+        for key, engine in ENGINES.items():
+            db.addItem(engine.label, key)
+        db.addItem("None for now", None)
+        db.setCurrentIndex(max(0, db.findData(self.ctl.cfg.db_engine)))
+        lay.addWidget(db)
+        lay.addWidget(label("Laravel projects usually need one. The other engine and the choice can be changed "
+                            "later on the Database page.", "muted", wrap=True))
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.button(QDialogButtonBox.Ok).setText("Continue")
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        lay.addWidget(bb)
+        dlg.setMinimumWidth(400)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return {"php": php.currentData(), "database": db.currentData()}
+
     def run_setup(self) -> None:
+        choices: dict = {}
+        if not self.ctl.php.installed():   # nothing to choose when PHP is already there
+            choices = self.ask_setup_choices()
+            if choices is None:
+                return
+
         def done(steps):
             self.update_banner()
             self.show_steps("First-time setup", steps)
             self.pages[self.stack.currentIndex()].refresh()
-        self.tasks.run(self.ctl.setup, done=done, label="First-time setup (follow the password dialog)…", lock="system")
+        self.tasks.run(lambda: self.ctl.setup(**choices), done=done,
+                       label="First-time setup (follow the password dialog)…", lock="system")
 
     # ---- tray ----
     def showEvent(self, e) -> None:

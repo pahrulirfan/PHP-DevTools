@@ -456,8 +456,27 @@ class Controller:
         return f
 
     # ---------- setup & layanan ----------
-    def setup(self) -> list[tuple[str, Result]]:
-        """First-time setup. Stops at the first step that the rest depends on."""
+    def setup(self, php: str | None = None, database: str | None = None) -> list[tuple[str, Result]]:
+        """First-time setup. `php` is the version to install and make the default, `database` the engine to install
+        ("mysql" or "mariadb"); both are optional (the defaults of this system, and no database). The database is
+        only installed when everything before it worked."""
+        if php is not None and php not in SUPPORTED:
+            raise ControllerError(f"PHP {php} is not supported")
+        if database is not None and database not in ENGINES:
+            raise ControllerError(f"unknown database engine: {database}")
+        if php is not None and php != self.cfg.default_php:
+            self.cfg.default_php = php
+            self.save()
+        steps = self._setup_system()
+        if database and all(r.ok for _, r in steps):
+            steps += self.set_db_engine(database)
+            if not self.mysql_available():
+                steps += self.install_database()
+        return steps
+
+    def _setup_system(self) -> list[tuple[str, Result]]:
+        """Packages, certificate authority, PHP CLI, Composer, and the services. Stops at the first step that the
+        rest depends on."""
         if not self.linux:
             return self._setup_desktop()
         steps: list[tuple[str, Result]] = []

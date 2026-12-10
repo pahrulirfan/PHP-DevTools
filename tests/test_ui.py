@@ -212,6 +212,40 @@ def test_banner_depends_on_setup(qapp, win, ui_ctl):
     assert win.banner.isVisibleTo(win)
 
 
+def test_first_setup_asks_for_the_php_version(qapp, win, ui_ctl, monkeypatch):
+    got = []
+    monkeypatch.setattr(ui_ctl, "setup", lambda php=None, database=None: got.append((php, database)) or [])
+    monkeypatch.setattr(win, "show_steps", lambda *a: None)
+    monkeypatch.setattr(win, "ask_setup_choices", lambda: {"php": "8.5", "database": "mariadb"})
+    monkeypatch.setattr(ui_ctl.php, "installed", lambda: [])
+    win.run_setup()
+    win.tasks.wait(2000)
+    pump(qapp)
+    assert got == [("8.5", "mariadb")]
+
+
+def test_first_setup_cancelled_runs_nothing(qapp, win, ui_ctl, monkeypatch):
+    called = []
+    monkeypatch.setattr(ui_ctl, "setup", lambda php=None, database=None: called.append(php) or [])
+    monkeypatch.setattr(win, "ask_setup_choices", lambda: None)
+    monkeypatch.setattr(ui_ctl.php, "installed", lambda: [])
+    win.run_setup()
+    win.tasks.wait(2000)
+    pump(qapp)
+    assert not called
+
+
+def test_setup_does_not_ask_when_php_is_already_installed(qapp, win, ui_ctl, monkeypatch):
+    got = []
+    monkeypatch.setattr(ui_ctl, "setup", lambda php=None, database=None: got.append((php, database)) or [])
+    monkeypatch.setattr(win, "show_steps", lambda *a: None)
+    monkeypatch.setattr(win, "ask_setup_choices", lambda: pytest.fail("must not ask"))
+    win.run_setup()
+    win.tasks.wait(2000)
+    pump(qapp)
+    assert got == [(None, None)]
+
+
 def test_close_hides_to_tray_only_when_available(qapp, win):
     win.tray_available = True
     win.close()

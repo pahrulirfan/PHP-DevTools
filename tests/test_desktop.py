@@ -315,3 +315,25 @@ End time: 20261018183001
 **********************"""
     assert transcript_lines(text) == ("PIPanel: .test now resolves through 127.0.0.1\n"
                                       "ERROR: only C:\\Users\\x\\mkcert\\rootCA.pem may be trusted")
+
+
+# ---------- first-time setup with a chosen PHP version and database ----------
+def test_windows_setup_stops_with_a_clear_message_when_the_chosen_php_is_not_offered(win_ctl, monkeypatch):
+    ctl = win_ctl
+    ctl.fetch = lambda u: json.dumps({"8.4": {}}).encode()   # the release list has no 8.5
+    monkeypatch.setattr(ctl.stack, "install_base", lambda fetch: Result(0))
+    monkeypatch.setattr(ctl, "install_database", lambda: pytest.fail("PHP failed, so no database"))
+    steps = ctl.setup("8.5", "mariadb")
+    assert steps[-1][0] == "PHP 8.5" and not steps[-1][1].ok
+    assert "PHP 8.5 is not offered for Windows" in steps[-1][1].err
+    assert ctl.cfg.default_php == "8.5"   # the choice is kept so that a retry asks for the same version
+
+
+def test_windows_setup_switches_to_the_chosen_database(win_ctl, monkeypatch):
+    ctl = win_ctl
+    monkeypatch.setattr(ctl, "_setup_system", lambda: [("Start services", Result(0))])
+    seen = []
+    monkeypatch.setattr(ctl, "install_database", lambda: seen.append(ctl.mysql.mysqld) or [("MariaDB", Result(0))])
+    ctl.setup(database="mariadb")
+    assert ctl.cfg.db_engine == "mariadb" and seen and seen[0].endswith("mariadbd.exe")
+

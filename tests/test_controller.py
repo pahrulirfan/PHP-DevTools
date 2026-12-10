@@ -1,5 +1,6 @@
 import pytest
 
+from pipanel.core import config as cfgmod
 from pipanel.core.controller import Controller, ControllerError
 from pipanel.core.mysql import MySQL
 from pipanel.core.php import PHP
@@ -128,6 +129,59 @@ def test_setup_full_flow(ctl, runner, tmp_path, monkeypatch):
     assert all(r.ok for _, r in steps)
     assert (ctl.paths.bin / "composer").exists() and (ctl.home / ".bashrc").exists()
     assert runner.ran("pkexec", str(ctl.priv.helper), "trust-ca", str(root / "rootCA.pem"))
+
+
+def test_setup_installs_the_chosen_php_and_makes_it_default(ctl, runner):
+    runner.on(["pkexec"], Result(126, "", "cancelled"))   # the point is what is asked of the helper
+    ctl.setup("8.5")
+    assert runner.ran("pkexec", str(ctl.priv.helper), "setup", "8.5")
+    assert ctl.cfg.default_php == "8.5"
+    assert cfgmod.load(ctl.paths.config_file).default_php == "8.5"   # kept on disk
+
+
+def test_setup_rejects_an_unsupported_php(ctl, runner):
+    with pytest.raises(ControllerError):
+        ctl.setup("7.4")
+    assert not runner.ran("pkexec")
+
+
+def test_setup_rejects_an_unknown_database(ctl, runner):
+    with pytest.raises(ControllerError):
+        ctl.setup(database="oracle")
+    assert not runner.ran("pkexec")
+
+
+def _setup_ok(ctl, runner, tmp_path, monkeypatch):
+    import hashlib
+    monkeypatch.setattr(type(ctl.services), "failures", lambda self, names, **k: {})
+    ctl.fetch = lambda u: b"P" if u.endswith(".phar") else (hashlib.sha256(b"P").hexdigest() + " x").encode()
+    root = tmp_path / "caroot"; root.mkdir(); (root / "rootCA.pem").write_text("pem")
+    runner.on(["mkcert", "-CAROOT"], Result(0, str(root)))
+
+
+def test_setup_installs_the_chosen_database_last(ctl, runner, tmp_path, monkeypatch):
+    _setup_ok(ctl, runner, tmp_path, monkeypatch)
+    monkeypatch.setattr(ctl, "mysql_available", lambda: False)
+    installed = []
+    monkeypatch.setattr(ctl, "install_database",
+                        lambda: installed.append(ctl.cfg.db_engine) or [("MariaDB", Result(0))])
+    steps = ctl.setup(database="mariadb")
+    assert installed == ["mariadb"] and ctl.cfg.db_engine == "mariadb"
+    assert steps[-1][0] == "MariaDB" and all(r.ok for _, r in steps)
+
+
+def test_setup_without_a_database_installs_none(ctl, runner, tmp_path, monkeypatch):
+    _setup_ok(ctl, runner, tmp_path, monkeypatch)
+    monkeypatch.setattr(ctl, "install_database", lambda: pytest.fail("no database was asked for"))
+    steps = ctl.setup()
+    assert all(r.ok for _, r in steps)
+
+
+def test_setup_skips_the_database_when_the_system_step_failed(ctl, runner, monkeypatch):
+    runner.on(["pkexec"], Result(126, "", "cancelled"))
+    monkeypatch.setattr(ctl, "install_database", lambda: pytest.fail("the system step failed"))
+    steps = ctl.setup(database="mysql")
+    assert len(steps) == 1 and not steps[0][1].ok
 
 
 def test_fix_dispatch(ctl, runner):
