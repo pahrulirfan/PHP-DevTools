@@ -205,7 +205,7 @@ class WindowsStack(Stack):
                     raise StackError(f"{f['file_name']}: checksum mismatch")
             else:
                 page = fetch(MYSQL_PAGE).decode("utf-8", "replace")
-                m = re.search(rf"mysql-{re.escape(MYSQL_SERIES)}\.\d+-winx64\.zip", page)
+                m = re.search(rf"mysql-{re.escape(MYSQL_SERIES)}(?:\.\d+)+-winx64\.zip", page)   # 8.4.13 and 8.4.13.1
                 if not m:
                     raise StackError("could not find the MySQL download")
                 data = fetch(MYSQL_CDN + m.group(0))

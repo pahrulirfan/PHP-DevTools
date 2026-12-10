@@ -168,6 +168,20 @@ def test_windows_stack_downloads(windows, paths, runner, monkeypatch):
     assert not st.install_database("mariadb", files.__getitem__).ok
 
 
+@pytest.mark.parametrize("version", ["8.4.13", "8.4.13.1"])
+def test_windows_mysql_download_is_found_on_the_page(windows, paths, runner, version):
+    from pipanel.core import stack
+    st = stack.WindowsStack(paths, runner)
+    mysql = zipped({"bin/mysqld.exe": b"MZ", "bin/mysql.exe": b"MZ"}, f"mysql-{version}-winx64/")
+    page = (f'<a href="/get/Downloads/MySQL-8.4/mysql-{version}-winx64.msi">'
+            f'<a href="/get/Downloads/MySQL-8.4/mysql-{version}-winx64-debug-test.zip">'
+            f'<a href="/get/Downloads/MySQL-8.4/mysql-{version}-winx64.zip">').encode()
+    files = {stack.MYSQL_PAGE: page, f"{stack.MYSQL_CDN}mysql-{version}-winx64.zip": mysql}
+    assert st.install_database("mysql", files.__getitem__).ok
+    assert (st.root / "mysql" / "bin" / "mysqld.exe").exists()
+    assert not st.install_database("mysql", {stack.MYSQL_PAGE: b"<html>nothing</html>"}.__getitem__).ok
+
+
 def test_windows_mysql_client_and_init(windows, paths, runner):
     from pipanel.core.mysql import MySQL
     m = MySQL(paths, runner, engine="mariadb", mysqld="C:/s/mariadbd.exe", client="C:/s/mariadb.exe",
