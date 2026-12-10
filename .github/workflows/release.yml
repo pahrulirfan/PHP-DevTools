@@ -120,6 +120,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/release-notes
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -129,4 +132,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la packages
-          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --title "PIPanel ${GITHUB_REF_NAME#v}" --generate-notes
+          # the notes written by hand for this tag (if any), then the list of changes GitHub generates
+          notes="$RUNNER_TEMP/notes.md"
+          : > "$notes"
+          [ -f ".github/release-notes/$GITHUB_REF_NAME.md" ] && cat ".github/release-notes/$GITHUB_REF_NAME.md" >> "$notes"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body >> "$notes"
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --title "PIPanel ${GITHUB_REF_NAME#v}" --notes-file "$notes"
