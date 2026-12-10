@@ -45,6 +45,15 @@ jobs:
             os: windows-latest
           - name: macOS
             os: macos-latest
+          # the same real run, with the PHP version and the database picked in the first-time setup
+          - name: Windows (PHP 8.5 and MariaDB from the setup)
+            os: windows-latest
+            php: "8.5"
+            db: mariadb
+          - name: macOS (PHP 8.5 and MariaDB from the setup)
+            os: macos-latest
+            php: "8.5"
+            db: mariadb
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
@@ -56,8 +65,12 @@ jobs:
       - name: Install
         run: python -m pip install -e ".[ui,dev]" pytest-github-actions-annotate-failures
       - name: Unit tests
+        if: ${{ !matrix.php }}   # the variants only differ in the real run
         run: python -m pytest -q
       - name: Real services (setup, sites, DNS, PHP versions, database, Mailpit, Redis)
         if: always()
+        env:
+          PIPANEL_E2E_PHP: ${{ matrix.php }}
+          PIPANEL_E2E_DB: ${{ matrix.db }}
         run: python tools/ci_run.py "e2e ${{ matrix.name }}" -- python tools/e2e_desktop.py
         timeout-minutes: 40

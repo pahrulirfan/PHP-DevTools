@@ -3,6 +3,7 @@ downloads or Homebrew, the agent running the services, *.test through the system
 site, the `php` command following the site, MariaDB, Mailpit and Redis.
 
     python tools/e2e_desktop.py
+    PIPANEL_E2E_PHP=8.5 PIPANEL_E2E_DB=mariadb python tools/e2e_desktop.py   # choose them in the first-time setup
 
 Everything lives in a temp PIPANEL_HOME. It changes the machine's DNS rule for .test and trusts mkcert's CA,
 so run it on a throwaway machine (CI), not on your own.
@@ -68,9 +69,15 @@ ctl.cfg.autostart_services = False
 ctl.save()
 print(f"platform={platform.current()} home={HOME} php={ctl.cfg.default_php} dns_port={ctl.cfg.dns_port}", flush=True)
 
+CHOSEN_PHP = os.environ.get("PIPANEL_E2E_PHP") or None   # what a user picks in the first-time setup dialog
+CHOSEN_DB = os.environ.get("PIPANEL_E2E_DB") or None
+
 try:
     t0 = time.monotonic()
-    steps = ctl.setup()
+    steps = ctl.setup(CHOSEN_PHP, CHOSEN_DB)
+    if CHOSEN_PHP:
+        check(f"setup installed PHP {CHOSEN_PHP} as the default",
+              ctl.cfg.default_php == CHOSEN_PHP and CHOSEN_PHP in ctl.php.installed(), ctl.php.installed())
     for name, r in steps:
         check(f"setup: {name}", r.ok, r.text)
     print(f"setup took {time.monotonic() - t0:.0f}s", flush=True)
@@ -101,7 +108,7 @@ try:
     check("an unknown site gets PIPanel's page", "site not found" in unknown, unknown)
 
     # a second PHP version for one site: installed, started on demand, and used by the terminal there
-    other = "8.3"
+    other = "8.3" if ctl.cfg.default_php != "8.3" else "8.4"
     r = ctl.install_php(other)
     check(f"install PHP {other}", r.ok, r.text)
     ctl.set_site_php("legacy", other)
@@ -112,10 +119,13 @@ try:
     out = subprocess.run(php_cmd, cwd=proj / "legacy", capture_output=True, text=True).stdout.strip()
     check("`php` in a site folder runs the site's version", out == other, out)
 
-    # database
-    steps = ctl.install_database()
-    for name, r in steps:
-        check(f"database: {name}", r.ok, r.text)
+    # database (already installed by the setup when it was chosen there)
+    if CHOSEN_DB:
+        check(f"setup installed {CHOSEN_DB} and made it the engine",
+              ctl.cfg.db_engine == CHOSEN_DB and ctl.mysql_available(), ctl.cfg.db_engine)
+    else:
+        for name, r in ctl.install_database():
+            check(f"database: {name}", r.ok, r.text)
     check("the database answers", wait_for(ctl.mysql.ping, 30))
     ctl.mysql.create_database("e2e_shop")
     check("a database can be created", "e2e_shop" in ctl.mysql.databases())
