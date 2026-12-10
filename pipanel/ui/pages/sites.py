@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QFileSystemWatcher, QTimer
@@ -11,6 +12,7 @@ from ...core import actions, projects
 from ...core.controller import ControllerError
 from ...core.runner import Result
 from ...core.sites import LARAVEL, PLAIN, PUBLIC, WORDPRESS, Proxy, Site, relative_docroot
+from ...core.watch import signature, still_filling
 from ..table import Pager
 from ..widgets import Banner, Card, EmptyState, Toggle, action_menu, badge, button, clear_layout, hbox, label
 from .base import Page
@@ -185,6 +187,11 @@ class SitesPage(Page):
         self._fs_timer = QTimer(self, singleShot=True, interval=1500)
         self._fs.directoryChanged.connect(lambda _d: self._fs_timer.start())
         self._fs_timer.timeout.connect(lambda: self.isVisible() and self.refresh())
+        # `git clone` and `laravel new` keep filling a new folder after it appeared (and looked like plain PHP):
+        # look again until its type is known, the way the folder watcher unit does
+        self._sig: dict = {}
+        self._fill_timer = QTimer(self, singleShot=True, interval=3000)
+        self._fill_timer.timeout.connect(self._check_filling)
 
     def header_actions(self) -> list[QWidget]:
         more = button("Add", None, "plus", tooltip="Link one folder or add a proxy")
@@ -203,6 +210,15 @@ class SitesPage(Page):
         new.setMenu(new_menu)
         return [button("Add projects folder", "primary", "folder-plus", self.park), more, new]
 
+    def _check_filling(self) -> None:
+        if not self.isVisible():
+            return   # shown again later: refresh() runs then
+        sites = self.ctl.sites()
+        if signature(sites) != self._sig:
+            self.refresh()   # re-arms the timer when something is still filling
+        elif any(still_filling(site, time.time()) for site in sites):
+            self._fill_timer.start()
+
     def refresh(self) -> None:
         ctl = self.ctl
         clear_layout(self.rows)
@@ -215,6 +231,9 @@ class SitesPage(Page):
         parked = ", ".join(p.replace(str(Path.home()), "~") for p in ctl.cfg.parked)
         self.parked_label.setText(f"Projects folder: {parked}" if parked else "")
         sites = ctl.sites()
+        self._sig = signature(sites)
+        if any(still_filling(site, time.time()) for site in sites):
+            self._fill_timer.start()
         proxies = ctl.proxies()
         if sites or proxies:
             self.run(lambda: ctl.services.status(["nginx", "dns"]),

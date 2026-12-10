@@ -144,6 +144,27 @@ def test_sites_page_lists_sites(qapp, win):
     assert sorted(r.site.name for r in rows) == ["blog", "plain"]
 
 
+def test_sites_page_notices_a_project_that_is_still_being_cloned(qapp, win, tmp_path):
+    from pipanel.ui.pages.sites import SiteRow
+    root = tmp_path / "clones"
+    (root / "shop" / ".git").mkdir(parents=True)   # `git clone` has made the folder but not checked out yet
+    win.ctl.cfg.parked = [str(root)]
+    win.go("Sites")
+    page = win.pages[0]
+    page._fill_timer.setInterval(50)
+    page.refresh()
+    shop = lambda: next(r.site for r in page.findChildren(SiteRow) if r.site.name == "shop")  # noqa: E731
+    assert shop().kind == "php"
+    (root / "shop" / "public").mkdir()   # the checkout arrives
+    (root / "shop" / "artisan").write_text("")
+    for _ in range(40):
+        pump(qapp, win, 1)
+        if shop().kind == "laravel":
+            break
+        win.tasks.wait(50)
+    assert shop().kind == "laravel"
+
+
 def test_sites_page_empty_state(qapp, win):
     win.ctl.cfg.parked = []
     win.go("Sites")
