@@ -7,6 +7,8 @@
 import sys
 from pathlib import Path
 
+from PyInstaller.utils.hooks import collect_data_files
+
 ROOT = Path(SPECPATH).resolve().parent.parent
 PKG = ROOT / "pipanel"
 WINDOWS, MACOS = sys.platform.startswith("win"), sys.platform == "darwin"
@@ -16,6 +18,7 @@ datas = [
     (str(PKG / "assets"), "pipanel/assets"),
     (str(PKG / "ui" / "style.qss.tmpl"), "pipanel/ui"),
 ]
+datas += collect_data_files("certifi")   # cacert.pem: downloads must verify HTTPS even when Windows lacks a root
 if WINDOWS:
     datas.append((str(ROOT / "packaging" / "windows" / "pipanel-helper.ps1"), "."))
 
@@ -25,7 +28,7 @@ excludes = ["PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtQuickWidgets", "PySid
             "PySide6.QtConcurrent", "PySide6.QtPrintSupport", "PySide6.QtXml", "PySide6.QtDBus", "tkinter"]
 
 a = Analysis([str(Path(SPECPATH) / "entry.py")], pathex=[str(ROOT)], datas=datas,
-             hiddenimports=["pipanel.core.agent", "pipanel.core.dnsd", "pipanel.core.fcgipool", "pipanel.smoke"],
+             hiddenimports=["certifi", "pipanel.core.agent", "pipanel.core.dnsd", "pipanel.core.fcgipool", "pipanel.smoke"],
              excludes=excludes, noarchive=False)
 pyz = PYZ(a.pure)
 icon_win = str(ROOT / "packaging" / "windows" / "pipanel.ico")

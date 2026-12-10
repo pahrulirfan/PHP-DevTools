@@ -15,6 +15,19 @@ def main() -> int:
     from PySide6.QtCore import QTimer
 
     from pipanel.app import create
+    from pipanel.core.php import ssl_context
+
+    # downloads must be able to verify HTTPS: the certificate bundle has to be inside the package
+    try:
+        import os
+
+        import certifi
+        if not os.path.exists(certifi.where()):
+            errors.append(f"the certificate bundle of certifi is missing: {certifi.where()}")
+    except ImportError:
+        errors.append("certifi is not part of this package")
+    if ssl_context().cert_store_stats()["x509_ca"] < 1:
+        errors.append("no trusted certificates for downloads")
 
     app, win, tray = create()
     win.resize(1120, 720)

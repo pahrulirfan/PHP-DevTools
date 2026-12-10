@@ -260,18 +260,50 @@ class PHP:
         return w
 
 
+_SSL_CONTEXT = None
+
+
+def ssl_context():
+    """The certificates the downloads are checked against: the ones the operating system trusts (on Windows this
+    includes the roots a company, VPN or antivirus installs) plus Mozilla's list from certifi. The second part
+    matters on a fresh Windows 10, which only fetches a missing root when a browser asks for it, and on macOS,
+    where a bundled Python does not read the keychain at all. Verification is never switched off."""
+    global _SSL_CONTEXT
+    if _SSL_CONTEXT is None:
+        import ssl
+        ctx = ssl.create_default_context()
+        try:
+            import certifi
+            ctx.load_verify_locations(cafile=certifi.where())
+        except Exception:  # noqa: BLE001 - without certifi the system certificates still apply
+            pass
+        _SSL_CONTEXT = ctx
+    return _SSL_CONTEXT
+
+
+def _certificate_problem(e: BaseException) -> str | None:
+    """The reason when a failed download was a rejected HTTPS certificate (retrying never helps), else None."""
+    import ssl
+    reason = getattr(e, "reason", e)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return reason.verify_message or str(reason)
+    return None
+
+
 def http_fetch(url: str, attempts: int = 6) -> bytes:
     """Download a file. A connection that drops halfway (common for the large cloudflared and Mailpit
     downloads on a slow line) is resumed with a Range request instead of starting over."""
     import http.client
     import time
     import urllib.error
+    import urllib.parse
     import urllib.request
+    context = ssl_context() if url.lower().startswith("https:") else None
     data, total = bytearray(), None
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"Range": f"bytes={len(data)}-"} if data else {})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310 (https only)
+            with urllib.request.urlopen(req, timeout=60, context=context) as r:  # noqa: S310 (https only)
                 if data and r.status != 206:   # the server ignored the range: start over
                     data.clear()
                 if total is None and r.headers.get("Content-Length") and r.status == 200:
@@ -281,6 +313,12 @@ def http_fetch(url: str, attempts: int = 6) -> bytes:
         except urllib.error.HTTPError:
             raise   # the server answered: retrying will not help
         except (http.client.IncompleteRead, OSError) as e:
+            why = _certificate_problem(e)
+            if why:
+                raise OSError(
+                    f"Could not verify the HTTPS certificate of {urllib.parse.urlsplit(url).hostname} ({why}). "
+                    "Check that the date and time of this computer are correct and Windows is up to date, and that "
+                    "no antivirus, VPN or proxy is inspecting HTTPS traffic, then try again.") from e
             if i == attempts - 1:
                 raise
             if isinstance(e, http.client.IncompleteRead):

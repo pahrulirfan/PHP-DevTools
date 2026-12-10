@@ -166,6 +166,41 @@ def test_http_fetch_resumes_a_dropped_download():
     assert seen == [None, "bytes=30000-", "bytes=60000-"]
 
 
+def test_downloads_trust_the_system_certificates_and_certifi():
+    import ssl
+
+    import certifi
+
+    from pipanel.core.php import ssl_context
+    ctx = ssl_context()
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+    mozilla = ssl.create_default_context(cafile=certifi.where()).cert_store_stats()["x509_ca"]
+    assert ctx.cert_store_stats()["x509_ca"] >= mozilla > 0   # the roots of certifi are in, whatever the system has
+
+
+def test_a_rejected_https_certificate_fails_at_once_with_an_explanation(monkeypatch):
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    from pipanel.core.php import http_fetch
+    calls = []
+
+    def refuse(req, timeout=None, context=None):
+        calls.append(context)
+        err = ssl.SSLCertVerificationError(1, "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+        err.verify_message = "unable to get local issuer certificate"
+        raise urllib.error.URLError(err)
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    monkeypatch.setattr("time.sleep", lambda s: pytest.fail("a certificate error must not be retried"))
+    with pytest.raises(OSError) as e:
+        http_fetch("https://nginx.org/en/download.html")
+    assert len(calls) == 1 and calls[0] is not None   # verified with PIPanel's own context, once
+    text = str(e.value)
+    assert "nginx.org" in text and "unable to get local issuer certificate" in text and "date and time" in text
+
+
 # ---------- PIPanel's own DNS server (Windows, macOS) ----------
 def test_dns_server_answers_test_names():
     import socket as _s
