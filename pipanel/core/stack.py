@@ -186,9 +186,12 @@ class WindowsStack(Stack):
         return unpack(fetch(f"https://nginx.org/download/{m.group(1)}.zip"), self.root / "nginx", strip=1)
 
     def install_base(self, fetch: Fetch) -> Result:
+        """What is already there stays: the setup can be run again while nginx is serving."""
         try:
-            self.install_nginx(fetch)
-            install_mkcert(self.paths, fetch)
+            if not (self.ready() and (self.root / "nginx" / "conf" / "mime.types").exists()):
+                self.install_nginx(fetch)
+            if not Path(self.mkcert).exists():
+                install_mkcert(self.paths, fetch)
         except Exception as e:  # noqa: BLE001 - shown as a failed step
             return Result(1, "", str(e))
         return Result(0)

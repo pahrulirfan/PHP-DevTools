@@ -217,6 +217,17 @@ def test_unpack_keeps_the_old_folder_when_it_is_in_use(tmp_path, monkeypatch):
     assert (dest / "mime.types").read_text() == "old"
 
 
+def test_windows_setup_again_keeps_the_installed_web_server(windows, paths, runner):
+    from pipanel.core import stack
+    st = stack.WindowsStack(paths, runner)
+    (st.root / "nginx" / "conf").mkdir(parents=True), paths.bin.mkdir(parents=True, exist_ok=True)
+    (st.root / "nginx" / "nginx.exe").write_text("")
+    (st.root / "nginx" / "conf" / "mime.types").write_text("")
+    (paths.bin / "mkcert.exe").write_text("")
+    r = st.install_base({}.__getitem__)   # nothing to download: it may be running right now
+    assert r.ok, r.text
+
+
 def test_windows_privileged_command(windows, runner, tmp_path):
     from pipanel.core.privileged import WindowsPrivileged
     helper = tmp_path / "pipanel-helper.ps1"
