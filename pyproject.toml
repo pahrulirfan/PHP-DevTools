@@ -1,6 +1,6 @@
 [project]
 name = "pipanel"
-version = "1.2.3"
+version = "2.2.4"
 description = "Herd-like local PHP dev environment manager for Linux Mint"
 requires-python = ">=3.10"
 dependencies = ["jinja2>=3.1", "certifi"]
