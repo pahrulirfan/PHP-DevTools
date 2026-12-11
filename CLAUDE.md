@@ -39,7 +39,8 @@ Windows `%LOCALAPPDATA%\PIPanel\{config,data,state}`; macOS `~/Library/PIPanel`.
 
 ## Where things stand (11 December 2026)
 
-Version 2.2.4 is being released. It fixes what the first run on a real Windows 11 computer found: the setup could
+Version 2.2.5 is being released: the setup shows its steps and download progress (`core/progress.py`), not yet
+watched during a real setup. 2.2.4 fixed what the first run on a real Windows 11 computer found: the setup could
 not run its administrator step (helper looked up in the wrong folder, path with spaces not quoted), running the
 setup again damaged a running Nginx, and `pipanel doctor` crashed with redirected output.
 
@@ -56,7 +57,6 @@ Checked by the author: Linux Mint 22 (clean install of the .deb, setup, a Larave
 - The Windows uninstaller leaves the DNS rule for `.test`.
 - `ports.owner` only works on Linux (`ss`).
 - A connected VPN (Proton VPN) can block port 53, also on loopback; Doctor only says the server is not answering.
-- The setup shows only "Running": show the step and the download progress.
 - The Visual C++ runtime check is still unseen on a Windows without it.
 - On a Windows computer without the right to create symbolic links, nine tests fail with `OSError`, and
   `tests/test_ui.py` hung on the author's computer (cause unknown).
