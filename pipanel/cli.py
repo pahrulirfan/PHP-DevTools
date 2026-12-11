@@ -160,8 +160,13 @@ def cmd_sync(ctl, a, out):
 
 def cmd_doctor(ctl, a, out):
     bad = 0
+    marks = {"ok": "✓", "warn": "!", "fail": "✗"}
+    try:   # redirected output on Windows uses the ANSI code page, which has no check marks
+        "".join(marks.values()).encode(getattr(out, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        marks = {"ok": "ok", "warn": "!", "fail": "X"}
     for c in ctl.doctor():
-        mark = {"ok": "✓", "warn": "!", "fail": "✗"}[c.status]
+        mark = marks[c.status]
         bad += c.status != OK
         print(f"{mark} {c.title}" + (f"  ({c.detail})" if c.detail else ""), file=out)
     return 1 if bad else 0

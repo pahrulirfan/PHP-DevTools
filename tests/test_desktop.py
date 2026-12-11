@@ -238,6 +238,15 @@ def test_windows_helper_in_a_folder_with_spaces(windows, tmp_path):
     assert r.ok and f"PIPanel: setup-dns test {ca}" in r.out, r.text
 
 
+def test_doctor_output_that_cannot_show_check_marks(windows, win_ctl):
+    from pipanel import cli
+    raw = io.BytesIO()
+    out = io.TextIOWrapper(raw, encoding="cp1252")   # redirected output on Windows
+    cli.main(["doctor"], ctl=win_ctl, out=out)
+    out.flush()
+    assert b"Nginx" in raw.getvalue()
+
+
 def test_run_tool_picks_the_site_version(windows, paths, tmp_path, monkeypatch):
     from pipanel import cli
     from pipanel.core.php_win import WindowsPHP
