@@ -1,6 +1,6 @@
 # PIPanel's only administrator step on Windows: send the DNS questions for *.test to PIPanel's own DNS server
-# (127.0.0.1:53) with a Name Resolution Policy Table rule. Installed next to PIPanel.exe in Program Files, where
-# only administrators can change it. Started elevated (UAC) by PIPanel:
+# (127.0.0.1:53) with a Name Resolution Policy Table rule. Installed in PIPanel's _internal folder under Program
+# Files, where only administrators can change it. Started elevated (UAC) by PIPanel:
 #
 #   powershell -ExecutionPolicy Bypass -File pipanel-helper.ps1 -Command setup-dns -Tld test
 param(

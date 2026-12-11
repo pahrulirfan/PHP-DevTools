@@ -29,6 +29,14 @@ def main() -> int:
     if ssl_context().cert_store_stats()["x509_ca"] < 1:
         errors.append("no trusted certificates for downloads")
 
+    # Windows: without the helper the administrator step of the setup (DNS for *.test) cannot run
+    from pipanel.core import platform
+    if platform.is_windows():
+        from pipanel.core.privileged import WindowsPrivileged
+        helper = WindowsPrivileged(None).helper
+        if not helper.exists():
+            errors.append(f"the administrator helper is missing: {helper}")
+
     app, win, tray = create()
     win.resize(1120, 720)
     win.show()

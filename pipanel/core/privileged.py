@@ -84,7 +84,10 @@ class WindowsPrivileged(DesktopPrivileged):
         if helper is None:
             import sys
             from . import platform
-            base = Path(sys.executable).parent if platform.frozen() else Path(__file__).resolve().parents[2] / "packaging" / "windows"
+            if platform.frozen():   # PyInstaller puts the data files in _internal\, not next to PIPanel.exe
+                base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+            else:
+                base = Path(__file__).resolve().parents[2] / "packaging" / "windows"
             helper = base / "pipanel-helper.ps1"
         self.helper = helper
 

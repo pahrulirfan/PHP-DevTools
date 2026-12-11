@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import sys
 import zipfile
 
 import pytest
@@ -208,6 +209,14 @@ def test_windows_privileged_command(windows, runner, tmp_path):
     priv.dns_ready("test")
     assert runner.calls[-1][0] == "powershell" and "check" in runner.calls[-1]
     assert not WindowsPrivileged(runner, tmp_path / "missing.ps1").setup_dns().ok
+
+
+def test_windows_helper_of_a_packaged_app_is_with_its_data(windows, runner, tmp_path, monkeypatch):
+    from pipanel.core.privileged import WindowsPrivileged
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_internal"), raising=False)   # where PyInstaller puts data
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "PIPanel.exe"))
+    assert WindowsPrivileged(runner).helper == tmp_path / "_internal" / "pipanel-helper.ps1"
 
 
 def test_run_tool_picks_the_site_version(windows, paths, tmp_path, monkeypatch):
