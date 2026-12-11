@@ -205,7 +205,7 @@ def test_windows_privileged_command(windows, runner, tmp_path):
     assert priv.setup_dns("test").ok
     cmd = runner.calls[-1]
     assert cmd[:3] == ["powershell", "-NoProfile", "-Command"]
-    assert "Start-Process powershell -Verb RunAs" in cmd[3] and "'setup-dns'" in cmd[3] and "'test'" in cmd[3]
+    assert "Start-Process powershell -Verb RunAs" in cmd[3] and "-Command setup-dns -Tld test" in cmd[3]
     priv.dns_ready("test")
     assert runner.calls[-1][0] == "powershell" and "check" in runner.calls[-1]
     assert not WindowsPrivileged(runner, tmp_path / "missing.ps1").setup_dns().ok
@@ -217,6 +217,25 @@ def test_windows_helper_of_a_packaged_app_is_with_its_data(windows, runner, tmp_
     monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_internal"), raising=False)   # where PyInstaller puts data
     monkeypatch.setattr(sys, "executable", str(tmp_path / "PIPanel.exe"))
     assert WindowsPrivileged(runner).helper == tmp_path / "_internal" / "pipanel-helper.ps1"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="needs the real Windows PowerShell")
+def test_windows_helper_in_a_folder_with_spaces(windows, tmp_path):
+    from pipanel.core.privileged import WindowsPrivileged
+    from pipanel.core.runner import Runner
+
+    class NotElevated(Runner):   # the real command line, without the UAC prompt
+        def run(self, argv, **kw):
+            return super().run([a.replace("-Verb RunAs ", "") for a in argv], **kw)
+
+    folder = tmp_path / "Program Files" / "Pahrul's PIPanel"
+    folder.mkdir(parents=True)
+    helper = folder / "pipanel-helper.ps1"
+    helper.write_text('param([string]$Command, [string]$Tld, [string]$CaFile = "", [string]$Log = "")\n'
+                      'Set-Content -Path $Log -Encoding UTF8 -Value "PIPanel: $Command $Tld $CaFile"\n')
+    ca = folder / "root CA.pem"
+    r = WindowsPrivileged(NotElevated(), helper).setup_dns("test", ca=ca)
+    assert r.ok and f"PIPanel: setup-dns test {ca}" in r.out, r.text
 
 
 def test_run_tool_picks_the_site_version(windows, paths, tmp_path, monkeypatch):

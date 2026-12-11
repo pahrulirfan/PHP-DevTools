@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path, PurePosixPath
 
 from .runner import Result, Runner
@@ -102,7 +103,9 @@ class WindowsPrivileged(DesktopPrivileged):
         import os
         os.close(fd)
         script += ["-Log", log]
-        quoted = ",".join("'" + a.replace("'", "''") + "'" for a in script)
+        # Start-Process joins an argument list with spaces and quotes nothing, which cuts "C:\Program Files\..."
+        # apart: hand it one command line that is already quoted
+        quoted = "'" + subprocess.list2cmdline(script).replace("'", "''") + "'"
         ps = (f"$p = Start-Process powershell -Verb RunAs -Wait -PassThru -WindowStyle Hidden "
               f"-ArgumentList {quoted}; exit $p.ExitCode")
         r = self.runner.run(["powershell", "-NoProfile", "-Command", ps], timeout=300)
