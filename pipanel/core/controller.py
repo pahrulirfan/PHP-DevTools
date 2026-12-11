@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
+from . import progress
 from . import config as cfgmod
 from . import ports
 from . import autostart, processes, projects, watch
@@ -467,6 +468,7 @@ class Controller:
         if php is not None and php != self.cfg.default_php:
             self.cfg.default_php = php
             self.save()
+        progress.plan(self._setup_length(database))
         steps = self._setup_system()
         if database and all(r.ok for _, r in steps):
             steps += self.set_db_engine(database)
@@ -474,21 +476,31 @@ class Controller:
                 steps += self.install_database()
         return steps
 
+    def _setup_length(self, database: str | None) -> int:
+        """How many progress.step() calls the setup makes when nothing fails."""
+        n = 4 if self.linux else 5 + (self.cfg.default_php not in self.php.installed())
+        if database and not Path(self._make_mysql(database).mysqld).exists():
+            n += 3
+        return n
+
     def _setup_system(self) -> list[tuple[str, Result]]:
         """Packages, certificate authority, PHP CLI, Composer, and the services. Stops at the first step that the
         rest depends on."""
         if not self.linux:
             return self._setup_desktop()
         steps: list[tuple[str, Result]] = []
+        progress.step("Installing system packages (this can take several minutes)")
         r = self.priv.setup(self.cfg.default_php)
         steps.append(("Packages and system settings", r))
         if not r.ok:
             return steps
         self.paths.ensure()
+        progress.step("Creating the certificate authority for HTTPS")
         steps.append(("mkcert CA (browser)", self.certs.install_ca_user()))
         root = self.certs.caroot()
         if root and (root / "rootCA.pem").exists():
             steps.append(("mkcert CA (system)", self.priv.trust_ca(root / "rootCA.pem")))
+        progress.step("Installing Composer")
         try:
             self.php.write_cli_wrapper(self.cfg.default_php)
             self.php.install_composer(self.fetch)
@@ -496,6 +508,7 @@ class Controller:
         except Exception as e:  # noqa: BLE001 - reported to the UI as-is
             steps.append(("PHP CLI + Composer", Result(1, "", str(e))))
         self.shell.install()
+        progress.step("Starting services")
         self.apply()
         steps.append(("Start services", self.start_all()))
         return steps
@@ -511,20 +524,26 @@ class Controller:
                 return [("Visual C++ runtime", Result(1, "", vc_runtime_message(missing)))]
         self.paths.ensure()
         what = "Nginx and mkcert" + (" (Homebrew)" if self.platform == plat.MACOS else " (download)")
+        progress.step("Installing Nginx with Homebrew" if self.platform == plat.MACOS
+                      else "Downloading Nginx and mkcert")
         r = self.stack.install_base(self.fetch)
         steps.append((what, r))
         if not r.ok:
             return steps
         v = self.cfg.default_php
         if v not in self.php.installed():
+            progress.step(f"Installing PHP {v} with Homebrew" if self.platform == plat.MACOS
+                          else f"Downloading PHP {v}")
             r = self._get_php(v)
             steps.append((f"PHP {v}", r))
             if not r.ok:
                 return steps
         self.php.ensure_conf_d(v, self.cfg.php_settings)
+        progress.step("Creating the certificate authority for HTTPS")
         ca = self.certs.install_ca_user()   # creates mkcert's certificate authority
         root = self.certs.caroot()
         ca_file = root / "rootCA.pem" if ca.ok and root and (root / "rootCA.pem").exists() else None
+        progress.step(f"Waiting for your approval as administrator (DNS for *.{self.cfg.tld})")
         r = self.priv.setup_dns(self.cfg.tld, self.cfg.dns_port, ca_file)   # one administrator prompt
         steps.append((f"DNS for *.{self.cfg.tld}" + (" and trusted HTTPS" if ca_file else "") + " (administrator)", r))
         if r.ok:
@@ -533,6 +552,7 @@ class Controller:
                 self.certs.mark_trusted()
         if not ca_file:
             steps.append(("Certificate authority for HTTPS", ca if not ca.ok else Result(1, "", "mkcert made no CA")))
+        progress.step("Installing Composer")
         try:
             self.php.write_cli_wrapper(v)
             self.php.install_composer(self.fetch)
@@ -543,6 +563,7 @@ class Controller:
             self.shell.install()
         except Exception as e:  # noqa: BLE001
             steps.append(("Terminal integration", Result(1, "", str(e))))
+        progress.step("Starting services")
         self.apply()
         steps.append(("Start services", self.start_all()))
         return steps
@@ -730,6 +751,7 @@ class Controller:
 
     def install_database(self) -> list[tuple[str, Result]]:
         label = self.db_label
+        progress.step(f"Downloading {label}" if self.platform == plat.WINDOWS else f"Installing {label}")
         if self.linux:
             steps = [(f"{label} packages + AppArmor", self.priv.install_database(self.cfg.db_engine))]
         else:
@@ -737,6 +759,7 @@ class Controller:
             steps = [(f"{label} ({how})", self.stack.install_database(self.cfg.db_engine, self.fetch))]
         if not steps[0][1].ok:
             return steps
+        progress.step("Preparing the database")
         try:
             if not self.mysql.initialized():
                 self.mysql.initialize()
@@ -746,6 +769,7 @@ class Controller:
         except Exception as e:  # noqa: BLE001
             steps.append(("Initialize data", Result(1, "", str(e))))
             return steps
+        progress.step(f"Starting {label}")
         started = self.start_service(MYSQL)
         steps.append((f"Start {label}", started))
         if started.ok:

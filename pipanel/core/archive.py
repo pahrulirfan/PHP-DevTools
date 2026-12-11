@@ -8,6 +8,8 @@ import tarfile
 import zipfile
 from pathlib import Path
 
+from . import progress
+
 
 class ArchiveError(Exception):
     pass
@@ -24,6 +26,7 @@ def _target(dest: Path, name: str, strip: int) -> Path | None:
 
 def unpack(data: bytes, dest: Path, *, strip: int = 0, kind: str | None = None) -> Path:
     """Unpack a .zip or .tar.gz into `dest` (replacing it). `strip` drops leading folders, like tar's option."""
+    progress.working("Unpacking")
     kind = kind or ("zip" if data[:2] == b"PK" else "tar")
     new = dest.with_name(dest.name + ".new")
     shutil.rmtree(new, ignore_errors=True)

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+from . import progress
 from .config import PHP_DEFAULTS
 from .paths import Paths
 
@@ -308,8 +309,9 @@ def http_fetch(url: str, attempts: int = 6) -> bytes:
                     data.clear()
                 if total is None and r.headers.get("Content-Length") and r.status == 200:
                     total = int(r.headers["Content-Length"])
-                while chunk := r.read(1 << 20):
+                while chunk := r.read(1 << 18):
                     data += chunk
+                    progress.download(len(data), total or 0)
         except urllib.error.HTTPError:
             raise   # the server answered: retrying will not help
         except (http.client.IncompleteRead, OSError) as e:
