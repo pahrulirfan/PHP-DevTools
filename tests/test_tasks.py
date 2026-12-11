@@ -135,3 +135,26 @@ def test_panel_auto_dismisses_successes_but_not_failures(qapp, tasks):
     assert [t.label for t in tasks.infos.values()] == ["bad"]
     panel._auto_dismiss(next(iter(tasks.infos)))
     assert [t.label for t in tasks.infos.values()] == ["bad"]        # failed stays until dismissed
+
+
+def test_panel_shows_the_step_and_the_download(qapp, tasks):
+    from PySide6.QtWidgets import QLabel, QProgressBar
+
+    from pipanel.core import progress
+    panel = ActivityPanel(tasks, show_details=lambda text: None)
+    gate = threading.Event()
+
+    def work():
+        progress.plan(3)
+        progress.step("Downloading MariaDB")
+        progress.download(50 * 1024 * 1024, 100 * 1024 * 1024)
+        gate.wait(5)
+
+    def shown():
+        return " ".join(l.text() for l in panel.findChildren(QLabel))
+    tasks.run(work, label="First-time setup")
+    assert spin(qapp, tasks, lambda: "Step 1 of 3: Downloading MariaDB" in shown())
+    assert "50%" in shown() and "50 of 100 MB" in shown()
+    assert panel.findChild(QProgressBar).value() == 50
+    gate.set()
+    assert spin(qapp, tasks, lambda: not tasks.active())

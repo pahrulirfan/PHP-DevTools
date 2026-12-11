@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
+from ..core import progress
 from ..core.runner import Result
 
 QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
@@ -29,6 +30,7 @@ class TaskInfo:
     state: str = RUNNING
     message: str = ""            # why it failed (shown on request)
     started: float = field(default_factory=time.monotonic)
+    progress: progress.Progress | None = None   # what a running task last said about itself
 
     @property
     def active(self) -> bool:
@@ -53,7 +55,9 @@ class _Job(QRunnable):
 
     def run(self) -> None:
         try:
-            self.owner.finished.emit(self.jid, True, self.fn())
+            with progress.listen(lambda p: self.owner.progressed.emit(self.jid, p)):
+                value = self.fn()
+            self.owner.finished.emit(self.jid, True, value)
         except Exception as e:  # noqa: BLE001 - forwarded to the UI
             self.owner.finished.emit(self.jid, False, e)
             traceback.print_exc()
@@ -62,6 +66,8 @@ class _Job(QRunnable):
 class Tasks(QObject):
     finished = Signal(int, bool, object)
     changed = Signal()   # a tracked task was added, started, finished, or dismissed
+    progressed = Signal(int, object)   # from the task's thread: its id and a progress.Progress
+    updated = Signal(int)              # a tracked task says something new about what it is doing
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
@@ -73,6 +79,7 @@ class Tasks(QObject):
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(6)
         self.finished.connect(self._on_finished)   # a slot owned by this QObject -> runs on the UI thread
+        self.progressed.connect(self._on_progress)
         self.error_handler: Callable[[Exception], None] | None = None
 
     # ---- public ----
@@ -114,6 +121,12 @@ class Tasks(QObject):
         finished = [i for i, t in self.infos.items() if not t.active]
         for jid in finished[:max(0, len(finished) - (MAX_TRACKED - len(self.active())))]:
             del self.infos[jid]
+
+    @Slot(int, object)
+    def _on_progress(self, jid: int, now: progress.Progress) -> None:
+        if info := self.infos.get(jid):
+            info.progress = now
+            self.updated.emit(jid)
 
     @Slot(int, bool, object)
     def _on_finished(self, jid: int, ok: bool, value: Any) -> None:
