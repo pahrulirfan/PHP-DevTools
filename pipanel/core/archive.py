@@ -54,8 +54,14 @@ def unpack(data: bytes, dest: Path, *, strip: int = 0, kind: str | None = None) 
                 t.write_bytes(f.read())
                 if m.mode & 0o111:
                     t.chmod(0o755)
-    shutil.rmtree(dest, ignore_errors=True)
+    # move the old folder away as a whole before deleting it: Windows refuses while a program in it is running, and
+    # deleting file by file would then leave half an installation behind
+    old = dest.with_name(dest.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+    if dest.exists():
+        dest.rename(old)
     new.rename(dest)
+    shutil.rmtree(old, ignore_errors=True)
     return dest
 
 

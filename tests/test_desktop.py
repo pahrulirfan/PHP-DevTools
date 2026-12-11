@@ -197,6 +197,26 @@ def test_windows_mysql_client_and_init(windows, paths, runner):
     assert m._root_hosts() == ("localhost", "127.0.0.1", "::1")
 
 
+def test_unpack_keeps_the_old_folder_when_it_is_in_use(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from pipanel.core.archive import unpack
+    dest = tmp_path / "nginx"
+    dest.mkdir()
+    (dest / "mime.types").write_text("old")
+    rename = Path.rename
+
+    def in_use(self, target):   # Windows: a running program holds its folder
+        if dest in (self, Path(target)):
+            raise PermissionError("in use")
+        return rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", in_use)
+    with pytest.raises(PermissionError):
+        unpack(zipped({"mime.types": b"new"}), dest)
+    assert (dest / "mime.types").read_text() == "old"
+
+
 def test_windows_privileged_command(windows, runner, tmp_path):
     from pipanel.core.privileged import WindowsPrivileged
     helper = tmp_path / "pipanel-helper.ps1"
