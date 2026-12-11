@@ -37,34 +37,29 @@ Windows `%LOCALAPPDATA%\PIPanel\{config,data,state}`; macOS `~/Library/PIPanel`.
 - A tag `v*` builds every package and publishes a GitHub release (`.github/workflows/release.yml`).
   Hand-written notes for a tag go in `.github/release-notes/<tag>.md`; GitHub's change list is added after them.
 
-## Where things stand (10 December 2026)
+## Where things stand (11 December 2026)
 
-Version 1.2.3 is being released. Added in this round (all in `git log`):
+Version 2.2.4 is being released. It fixes what the first run on a real Windows 11 computer found: the setup could
+not run its administrator step (helper looked up in the wrong folder, path with spaces not quoted), running the
+setup again damaged a running Nginx, and `pipanel doctor` crashed with redirected output.
 
-- The first-time setup asks for the PHP version (8.1 to 8.5) and MySQL, MariaDB or no database
-  (`Controller.setup(php, database)`, dialog in `ui/main_window.py`).
-- The Sites page rescans a new folder until its type is known (`git clone` fills it for several seconds).
-- The Windows setup stops early when the Visual C++ runtime is missing (`php_win.missing_vc_runtime`).
-- The end-to-end CI job for Windows and macOS also runs with PHP 8.5 and MariaDB chosen in the setup.
+Checked by the author: Linux Mint 22 (clean install of the .deb, setup, a Laravel project) and Windows 11 Pro
+(clean install, setup with PHP 8.4 and MariaDB, `*.test` in the browser). macOS is only tested by CI.
 
-Checked for real by the author on Linux Mint 22 (clean install of the .deb, setup, a Laravel project).
-Windows and macOS are only tested by CI so far (unit tests plus `tools/e2e_desktop.py` on GitHub's runners).
+## Known problems, not fixed yet
 
-## Continuing on a real Windows computer
-
-The author planned to test on Windows next. What is still unproven there, in order of risk:
-
-1. **Visual C++ runtime on a clean Windows.** CI runners already have it, so the new check can only be seen on a
-   machine without it. Look for the step "Visual C++ runtime" in the setup result and in Doctor.
-2. **The whole first-time setup on real hardware**: the UAC prompt for the DNS step, Windows Defender and
-   SmartScreen on the downloaded binaries, the firewall prompt for nginx and php-cgi, `*.test` in the browser.
-3. **Large database downloads** (MariaDB about 100 MB, MySQL about 250 MB) inside the setup: progress and dropped
-   connections. The MySQL download page is scraped (`stack.py`, `install_database`) and has broken before.
-4. The installer (`PIPanel-<version>-windows-x64-setup.exe`) and the portable zip from the GitHub release.
-
-When something fails, the step list of the setup shows the error text; the service logs are under
-`%LOCALAPPDATA%\PIPanel\state\logs`. Fix it in a unit test first (`tests/test_desktop.py` has Windows fixtures),
-then confirm with the real run.
+- Windows: PIPanel writes a PowerShell profile although the default execution policy refuses to run it.
+- `agent.pid` and the process ids in `status.json` are trusted after a reboot, so a reused id can keep the agent
+  from starting, or make it adopt an unrelated process (`agent.py`).
+- Config files are written with the system's default encoding (cp1252 on Windows), so a projects folder with
+  non-ASCII letters breaks. CI sets `PYTHONUTF8=1`, which hides this.
+- The Windows uninstaller leaves the DNS rule for `.test`.
+- `ports.owner` only works on Linux (`ss`).
+- A connected VPN (Proton VPN) can block port 53, also on loopback; Doctor only says the server is not answering.
+- The setup shows only "Running": show the step and the download progress.
+- The Visual C++ runtime check is still unseen on a Windows without it.
+- On a Windows computer without the right to create symbolic links, nine tests fail with `OSError`, and
+  `tests/test_ui.py` hung on the author's computer (cause unknown).
 
 ## Pitfalls seen in this repository
 
